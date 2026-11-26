@@ -1,0 +1,10 @@
+.venv/
+.env
+__pycache__/
+*.py[cod]
+db.sqlite3
+media/documents/*
+vector_db/
+mlflow_eval/mlflow.db
+mlflow_eval/artifacts/
+mlflow_eval/mlflow-server.log

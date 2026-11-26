@@ -1,0 +1,46 @@
+{% extends 'chatbot/base.html' %}
+{% block title %}Admin · Brochure library{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+  <div><h1 class="h3 mb-1">Brochure library</h1><p class="text-secondary mb-0">Manage the sources used by the public chatbot.</p></div>
+  <a class="btn btn-primary" href="{% url 'admin_evaluation' %}">Test and evaluate</a>
+</div>
+<div class="row g-4">
+  <section class="col-lg-4">
+    <div class="card shadow-sm"><div class="card-body">
+      <h2 class="h5">Add a brochure</h2>
+      <p class="small text-secondary">Searchable PDF, Word (.docx), or text (.txt) · up to {{ max_upload_mb }} MB. Scanned/image-only PDFs need OCR before indexing.</p>
+      <form method="post" enctype="multipart/form-data">{% csrf_token %}
+        <label class="form-label" for="id_uploaded_file">Choose a file</label>{{ form.uploaded_file }}
+        {% for error in form.uploaded_file.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+        {% for error in form.non_field_errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+        <button class="btn btn-primary mt-3 w-100" type="submit">Add brochure</button>
+      </form>
+      <hr>
+      <h2 class="h6">Sync from Google Drive</h2>
+      <p class="small text-secondary">Paste a shared folder link. This sync currently requires “Anyone with the link can view.”</p>
+      <form method="post">{% csrf_token %}<input type="hidden" name="action" value="sync_drive">
+        <label class="form-label" for="id_folder_url">Folder URL</label>{{ drive_form.folder_url }}
+        {% for error in drive_form.folder_url.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+        <button class="btn btn-outline-primary mt-3 w-100" type="submit">Sync brochures</button>
+      </form>
+    </div></div>
+  </section>
+  <section class="col-lg-8">
+    <div class="card shadow-sm"><div class="card-body">
+      <h2 class="h5">Managed sources</h2>
+      {% for doc in documents %}<div class="py-3 border-bottom">
+        <div class="fw-semibold text-break">{{ doc.original_filename }}</div>
+        <div class="small text-secondary">{{ doc.get_processing_status_display }} · {{ doc.upload_date|date:'M j, Y H:i' }}</div>
+        {% if doc.processing_status == 'failed' %}<div class="small text-danger">{{ doc.processing_error }}</div>{% endif %}
+        <code class="small">{{ doc.document_id }}</code>
+        <div class="d-flex flex-wrap gap-2 mt-2">
+          {% if doc.processing_status != 'ready' %}<form method="post" action="{% url 'admin_process_document' doc.document_id %}">{% csrf_token %}<button class="btn btn-sm btn-outline-primary">{% if doc.processing_status == 'failed' %}Retry indexing{% else %}Process / index{% endif %}</button></form>{% endif %}
+          <form method="post" action="{% url 'admin_delete_document' doc.document_id %}" onsubmit="return confirm('Delete this brochure and its indexed content?')">{% csrf_token %}<button class="btn btn-sm btn-outline-danger">Delete</button></form>
+        </div>
+      </div>{% empty %}<p class="text-secondary">No brochures have been added yet.</p>{% endfor %}
+      <p class="small text-secondary mt-3 mb-0">New brochures must be indexed before the public chat can use them.</p>
+    </div></div>
+  </section>
+</div>
+{% endblock %}

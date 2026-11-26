@@ -1,0 +1,36 @@
+{% extends 'chatbot/base.html' %}
+{% block title %}Admin · Evaluation{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+  <div><h1 class="h3 mb-1">Chatbot evaluation</h1><p class="text-secondary mb-0">Run brochure-grounded questions against all ready sources and review each answer here.</p></div>
+  <a class="btn btn-outline-secondary" href="{% url 'admin_documents' %}">Back to brochures</a>
+</div>
+<div class="card shadow-sm"><div class="card-body">
+  <p>Clicking Run starts the local MLflow tracking server if it is not already running, then evaluates {{ question_count }} questions against {{ brochure_count }} ready brochure(s).</p>
+  <form method="post">{% csrf_token %}<button class="btn btn-primary" type="submit">Run evaluation now</button></form>
+  {% if exit_code != None %}
+    <div class="alert {% if exit_code == 0 %}alert-success{% else %}alert-warning{% endif %} mt-4">Evaluation {% if exit_code == 0 %}passed{% else %}finished with failures or an error{% endif %} (exit code {{ exit_code }}). Review the per-question answers below; the run is also recorded in MLflow.</div>
+    {% if report %}
+      <h2 class="h5 mt-4">Run summary</h2>
+      <div class="row g-2 mb-4">
+        <div class="col-sm-6 col-lg-3"><div class="border rounded p-3 h-100"><div class="text-secondary small">Mean relevance</div><strong>{{ report.metrics.answer_relevance_avg_1_to_5|floatformat:2 }} / 5</strong></div></div>
+        <div class="col-sm-6 col-lg-3"><div class="border rounded p-3 h-100"><div class="text-secondary small">Numeric accuracy (0–1)</div><strong>{{ report.metrics.numeric_factual_accuracy|floatformat:2 }}</strong></div></div>
+        <div class="col-sm-6 col-lg-3"><div class="border rounded p-3 h-100"><div class="text-secondary small">Guardrail accuracy (0–1)</div><strong>{{ report.metrics.guardrail_accuracy|floatformat:2 }}</strong></div></div>
+        <div class="col-sm-6 col-lg-3"><div class="border rounded p-3 h-100"><div class="text-secondary small">Latency p95</div><strong>{{ report.metrics.latency_p95_seconds|floatformat:2 }} sec</strong></div></div>
+      </div>
+      <h2 class="h5">Question by question</h2>
+      {% for item in report.results %}
+        <section class="card mb-3"><div class="card-body">
+          <div class="d-flex flex-wrap justify-content-between gap-2 mb-2"><h3 class="h6 mb-0">{{ item.id }} · {{ item.question }}</h3><span class="badge {% if item.passed %}text-bg-success{% else %}text-bg-danger{% endif %}">{% if item.passed %}PASS{% else %}FAIL{% endif %}</span></div>
+          <div class="small text-secondary mb-3">{{ item.category }} · relevance {{ item.relevance_score_1_to_5 }}/5 · latency {{ item.latency_seconds }}s · route {{ item.route }}{% if item.llm_provider %} · model {{ item.llm_provider.provider }} ({{ item.llm_provider.model }}, slot {{ item.llm_provider.slot }}){% endif %}</div>
+          {% if item.prediction_error %}<div class="alert alert-danger py-2 small">Prediction error: {{ item.prediction_error }}</div>{% endif %}
+          <div class="small fw-semibold">Ground-truth answer</div><p class="mb-3 text-break">{{ item.expected_response }}</p>
+          <div class="small fw-semibold">Chatbot answer</div><p class="mb-3 text-break">{{ item.answer }}</p>
+          <details><summary class="small text-secondary">Scoring details</summary><div class="small mt-2">Expected fact coverage: {{ item.expected_fact_coverage }} · Numeric facts supported by the source: {{ item.numeric_facts_pass|yesno:"PASS,FAIL" }} · Guardrail: {{ item.guardrail_pass|yesno:"PASS,FAIL" }}{% if item.deterministic_relevance_score_1_to_5 %} · Word overlap diagnostic: {{ item.deterministic_relevance_score_1_to_5 }}/5{% endif %}{% if item.llm_judge_reason %}<br>Semantic judge: {{ item.llm_judge_reason }}{% endif %}{% if item.llm_judge_error %}<br>{{ item.llm_judge_error }}{% endif %}{% if item.unsupported_numeric_claims %}<br>Numbers not found in retrieved text: {{ item.unsupported_numeric_claims|join:", " }}{% endif %}</div></details>
+        </div></section>
+      {% endfor %}
+    {% endif %}
+    <details class="mt-4"><summary>Raw MLflow run log</summary><pre class="bg-light border rounded p-3 small text-wrap mt-2" style="max-height: 40vh; overflow:auto">{{ output }}</pre></details>
+  {% endif %}
+</div></div>
+{% endblock %}
