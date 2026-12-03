@@ -1,4 +1,23 @@
 <section class="chat-panel">
+  <dialog id="lead-dialog" class="lead-dialog" aria-labelledby="lead-title">
+    <form id="lead-form" class="lead-form">
+      <span class="lead-kicker">Welcome to Skill IT</span>
+      <h2 id="lead-title">Let’s get started</h2>
+      <p>Share your details so our team can help with your enquiry.</p>
+      <label for="lead-first-name" class="form-label">First name</label>
+      <input id="lead-first-name" class="form-control" name="first_name" autocomplete="given-name" maxlength="100" required>
+      <label for="lead-email" class="form-label">Email address</label>
+      <input id="lead-email" class="form-control" name="email" type="email" autocomplete="email" maxlength="254" required>
+      <label for="lead-phone" class="form-label">Phone number</label>
+      <input id="lead-phone" class="form-control" name="phone" type="tel" autocomplete="tel" maxlength="32" required>
+      <p class="lead-privacy">We’ll use these details to follow up about your enquiry.</p>
+      <div id="lead-error" class="alert alert-danger d-none" role="alert"></div>
+      <button id="lead-submit" class="btn btn-primary w-100" type="submit">Continue to chat</button>
+    </form>
+  </dialog>
+  <div id="crm-test-notice" class="alert alert-warning d-none" role="status">
+    Local test mode: your details were saved locally, but no lead was sent to the CRM.
+  </div>
   <div class="card shadow-sm chat-card">
     <div class="card-header chat-header">
       <div class="chat-header-title">

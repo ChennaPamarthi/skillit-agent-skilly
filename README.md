@@ -14,6 +14,10 @@ This local Django app calls configured chat models in priority order, starting w
 8. `services/llm_manager.py` calls the ordered providers from `.env`, applies per-provider cooldowns, and retries the priority provider on later requests after its cooldown. API keys stay server-side.
 9. `templates/chatbot/` and `static/` make the responsive chat and staff admin interfaces with Bootstrap and vanilla JavaScript.
 
+When a visitor opens the chat, they first enter their first name, email, and phone number. The details are saved with the conversation and sent server-side to the configured Zapier Catch Hook (`ZAPIER_LEAD_WEBHOOK_URL`). Set this variable in the deployment environment; do not put the hook URL in browser code. The webhook receives `first_name`, `email`, `phone`, `source`, and a stable `lead_id` (the conversation UUID). Configure the Zap to use `lead_id` to avoid duplicate CRM records if a delivery needs to be retried.
+
+For Vercel, set `ZAPIER_LEAD_WEBHOOK_URL` and a persistent PostgreSQL `DATABASE_URL` in the project environment, then apply Django migrations against that database. The app uses local SQLite when `DATABASE_URL` is empty, which is suitable for local development but not persistent Vercel storage. The document index currently uses local Chroma files, so Vercel deployment of the full RAG app also needs persistent or external vector storage.
+
 ## What chunk overlap means
 
 With the default chunk size of 500 and overlap of 100, each text chunk holds about 500 whitespace-separated words, and the next chunk repeats up to about 100 words from the previous one. The repeated words help preserve context when a sentence falls on a chunk boundary. This is a readable word-count approximation; a model tokenizer may count tokens differently.
@@ -36,10 +40,11 @@ Open `http://127.0.0.1:8000/`. Stop with `Ctrl+C`; exit the environment with `de
 ## First use
 
 1. Create an administrator with `python manage.py createsuperuser`.
-2. Sign in at `/admin/`, then open `/admin/documents/` to add files or sync a publicly shared Google Drive folder. The public chat has no document upload controls.
-3. Choose **Process / index** for each added brochure. The first index run downloads Sentence Transformers `all-MiniLM-L6-v2` and may take a few minutes on CPU.
-4. Public chat automatically searches all indexed, ready brochures and answers from the retrieved source excerpts. If the brochures do not contain an answer, it says it could not find the information.
-5. Run an evaluation from `/admin/evaluation/`; the admin action starts MLflow automatically if it is not already running. For command-line evaluations, start MLflow manually with `mlflow_eval\\start_mlflow.bat` first.
+2. Sign in at `/admin/`, then open **Chatbot → Conversations** to review visitor contact details and read-only chat transcripts. The public chat has no transcript history or document upload controls.
+3. Open `/admin/documents/` to add files or sync a publicly shared Google Drive folder.
+4. Choose **Process / index** for each added brochure. The first index run downloads Sentence Transformers `all-MiniLM-L6-v2` and may take a few minutes on CPU.
+5. Public chat automatically searches all indexed, ready brochures and answers from the retrieved source excerpts. If the brochures do not contain an answer, it says it could not find the information.
+6. Run an evaluation from `/admin/evaluation/`; the admin action starts MLflow automatically if it is not already running. For command-line evaluations, start MLflow manually with `mlflow_eval\\start_mlflow.bat` first.
 
 PDF pages are numbered from the PDF. TXT page numbers use form-feed boundaries. `python-docx` cannot recover Word's rendered page layout, so DOCX citations use page 1.
 
