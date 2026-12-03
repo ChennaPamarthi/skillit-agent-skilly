@@ -7,6 +7,6 @@
   {% load static %}<link href="{% static 'css/style.css' %}" rel="stylesheet">
 </head>
 <body>
-<nav class="navbar navbar-dark bg-dark"><div class="container"><a class="navbar-brand" href="{% url 'chatbot:index' %}">Skillit · RAG Chatbot</a><div class="ms-auto">{% if request.user.is_staff %}<a class="btn btn-sm btn-outline-light" href="{% url 'admin_documents' %}">Admin portal</a>{% endif %}</div></div></nav>
+<nav class="navbar navbar-dark bg-dark"><div class="container"><a class="navbar-brand" href="{% url 'chatbot:index' %}">Skillit · RAG Chatbot</a><div class="ms-auto d-flex gap-2">{% if perms.chatbot.view_conversation %}<a class="btn btn-sm btn-outline-light" href="{% url 'admin:chatbot_conversation_changelist' %}">Chat transcripts</a>{% endif %}{% if request.user.is_staff %}<a class="btn btn-sm btn-outline-light" href="{% url 'admin_documents' %}">Admin portal</a>{% endif %}</div></div></nav>
 <main class="container py-4">{% for message in messages %}<div class="alert alert-{{ message.tags|default:'info' }}">{{ message }}</div>{% endfor %}{% block content %}{% endblock %}</main>
 </body></html>

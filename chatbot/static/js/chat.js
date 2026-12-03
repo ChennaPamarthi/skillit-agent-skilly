@@ -2,14 +2,11 @@
   let conversationId = JSON.parse(document.getElementById("conversation-id").textContent);
   const messagesBox = document.getElementById("chat-messages");
   const errorBox = document.getElementById("chat-error");
-  const conversationSelect = document.getElementById("conversation-select");
   const input = document.getElementById("chat-input");
   const sendButton = document.getElementById("send-button");
   const voiceInputButton = document.getElementById("voice-input-button");
   const voiceStatus = document.getElementById("voice-status");
   const welcome = document.getElementById("chat-welcome");
-  let conversationLoadId = 0;
-  let conversationLoading = false;
   let requestPending = false;
   let speechRecognition = null;
   let dictationBase = "";
@@ -17,6 +14,37 @@
   let voiceCapturedQuestion = "";
   let applyingVoiceTranscript = false;
   const chatForm = document.getElementById("chat-form");
+  const leadDialog = document.getElementById("lead-dialog");
+  const leadForm = document.getElementById("lead-form");
+  const leadError = document.getElementById("lead-error");
+  const leadSubmit = document.getElementById("lead-submit");
+  const crmTestNotice = document.getElementById("crm-test-notice");
+
+  if (leadDialog && !leadDialog.open) leadDialog.showModal();
+  if (leadForm) leadForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    leadError.classList.add("d-none");
+    leadSubmit.disabled = true;
+    leadSubmit.textContent = "Submitting…";
+    try {
+      const response = await fetch(`/api/conversations/${conversationId}/lead/`, {
+        method: "POST",
+        headers: {"Content-Type": "application/json", "X-CSRFToken": csrfToken()},
+        body: JSON.stringify(Object.fromEntries(new FormData(leadForm).entries())),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "We could not submit your details. Please try again.");
+      if (data.crm_connected === false) crmTestNotice.classList.remove("d-none");
+      leadDialog.close();
+      input.focus();
+    } catch (error) {
+      leadError.textContent = error.message;
+      leadError.classList.remove("d-none");
+    } finally {
+      leadSubmit.disabled = false;
+      leadSubmit.textContent = "Continue to chat";
+    }
+  });
 
   function stopSpeech() {
     if ("speechSynthesis" in window) window.speechSynthesis.cancel();
@@ -30,7 +58,7 @@
     window.speechSynthesis.speak(utterance);
   }
 
-  function syncSendButton() { sendButton.disabled = conversationLoading || requestPending; }
+  function syncSendButton() { sendButton.disabled = requestPending; }
 
   function stopVoiceInput(preserveStatus = false) {
     if (voiceAutoSendTimer) {
@@ -331,27 +359,6 @@
     return article;
   }
 
-  async function loadConversation(id) {
-    stopVoiceInput();
-    stopSpeech();
-    voiceCapturedQuestion = "";
-    const loadId = ++conversationLoadId;
-    conversationId = id;
-    conversationLoading = true; syncSendButton();
-    try {
-      const response = await fetch(`/api/conversations/${id}/`);
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Could not load this conversation.");
-      // Ignore a slow response for a chat that is no longer selected.
-      if (loadId !== conversationLoadId || (conversationSelect && conversationSelect.value !== id)) return;
-      conversationId = data.conversation_id; messagesBox.replaceChildren();
-      data.messages.forEach(message => addMessage(message.role, message.message, message.route_type, message.sources));
-      updateEmptyState();
-    } finally {
-      if (loadId === conversationLoadId) { conversationLoading = false; syncSendButton(); }
-    }
-  }
-
   function resizeInput() { input.style.height = "auto"; input.style.height = `${Math.min(input.scrollHeight, 170)}px`; }
   input.addEventListener("input", () => {
     resizeInput();
@@ -364,33 +371,12 @@
     }
   });
 
-  if (conversationSelect) conversationSelect.addEventListener("change", () => {
-    errorBox.classList.add("d-none");
-    loadConversation(conversationSelect.value).catch(error => { errorBox.textContent = error.message; errorBox.classList.remove("d-none"); });
-  });
-  loadConversation(conversationId).catch(error => { errorBox.textContent = error.message; errorBox.classList.remove("d-none"); });
-
   document.querySelectorAll(".example-prompt").forEach(button => button.addEventListener("click", () => {
     voiceCapturedQuestion = "";
     input.value = button.dataset.prompt || ""; input.focus(); resizeInput();
   }));
 
-  document.getElementById("new-conversation").addEventListener("click", async () => {
-    try {
-      stopVoiceInput();
-      stopSpeech();
-      voiceCapturedQuestion = "";
-      const response = await fetch("/api/conversations/new/", {method: "POST", headers: {"X-CSRFToken": csrfToken()}});
-      const data = await response.json(); if (!response.ok) throw new Error(data.error || "Could not start a new chat.");
-      if (conversationSelect) {
-        const option = document.createElement("option"); option.value = data.conversation_id; option.textContent = "New conversation";
-        conversationSelect.prepend(option); conversationSelect.value = data.conversation_id;
-      }
-      conversationId = data.conversation_id;
-      input.value = ""; resizeInput();
-      messagesBox.replaceChildren(); updateEmptyState(); errorBox.classList.add("d-none"); input.focus();
-    } catch (error) { errorBox.textContent = error.message; errorBox.classList.remove("d-none"); }
-  });
+  document.getElementById("new-conversation").addEventListener("click", () => window.location.reload());
 
   const widgetCloseButton = document.getElementById("widget-close");
   if (widgetCloseButton) widgetCloseButton.addEventListener("click", () => {
@@ -398,7 +384,7 @@
   });
 
   chatForm.addEventListener("submit", async event => {
-    event.preventDefault(); const query = input.value.trim(); if (!query || conversationLoading || requestPending) return;
+    event.preventDefault(); const query = input.value.trim(); if (!query || requestPending) return;
     const shouldSpeakAnswer = Boolean(voiceCapturedQuestion && query === voiceCapturedQuestion);
     voiceCapturedQuestion = "";
     stopVoiceInput();
@@ -416,13 +402,12 @@
       typing.remove();
       // A reply belongs to the conversation that received the request. Keep it out of
       // the visible chat if the user has switched to another conversation meanwhile.
-      if (conversationId === activeConversationId && (!conversationSelect || conversationSelect.value === activeConversationId)) {
+      if (conversationId === activeConversationId) {
         const answerArticle = addMessage("assistant", data.answer, data.route, data.sources);
         if (shouldSpeakAnswer) {
           const answerText = answerArticle.querySelector(".markdown-body")?.innerText || "";
           speakText(answerText);
         }
-        if (conversationSelect?.selectedOptions[0]) conversationSelect.selectedOptions[0].textContent = query.slice(0, 40);
       }
     } catch (error) {
       typing.remove();

@@ -37,6 +37,10 @@ class DriveFolderConfig(models.Model):
 class Conversation(models.Model):
     conversation_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False, db_index=True)
     title = models.CharField(max_length=120, default="New conversation")
+    first_name = models.CharField(max_length=100, blank=True)
+    email = models.EmailField(blank=True)
+    phone = models.CharField(max_length=32, blank=True)
+    lead_sent_to_crm = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True, db_index=True)
     class Meta:

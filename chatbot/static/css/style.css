@@ -2,6 +2,15 @@ body { background: #f5f7fb; color: #242833; }
 .card { border: 0; border-radius: 1rem; }
 .list-group-item { border-left: 0; border-right: 0; }
 .chat-card { min-height: 78vh; display: flex; flex-direction: column; overflow: hidden; }
+.lead-dialog { width: min(92vw, 430px); max-width: none; max-height: 92vh; padding: 0; border: 0; border-radius: 1rem; box-shadow: 0 20px 70px #17192340; color: #242833; }
+.lead-dialog::backdrop { background: #171923a8; backdrop-filter: blur(3px); }
+.lead-form { padding: clamp(1.25rem, 5vw, 2rem); }
+.lead-kicker { color: #5743a8; font-size: .78rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.lead-form h2 { margin: .35rem 0 .4rem; font-size: 1.55rem; font-weight: 700; }
+.lead-form > p:not(.lead-privacy) { color: #626a79; font-size: .92rem; }
+.lead-form .form-label { margin: .55rem 0 .25rem; font-size: .85rem; font-weight: 600; }
+.lead-privacy { margin: .8rem 0; color: #747b89; font-size: .74rem; }
+.lead-form .alert { padding: .55rem .7rem; font-size: .85rem; }
 .chat-header { min-height: 68px; background: #fff; border-bottom: 1px solid #e8eaf0; display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .75rem 1.1rem; }
 .chat-header-title, .chat-header-actions { display: flex; align-items: center; gap: .65rem; }
 .chat-brand-mark, .welcome-mark { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; color: #fff; background: linear-gradient(145deg,#6741d9,#248a78); font-weight: 700; }

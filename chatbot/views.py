@@ -8,6 +8,7 @@ import tempfile
 from pathlib import Path
 from django.conf import settings
 from django.contrib.admin.views.decorators import staff_member_required
+from django.contrib.auth.decorators import permission_required
 from django.contrib import messages
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -196,6 +197,63 @@ def new_conversation(request):
     conversation = Conversation.objects.create()
     return JsonResponse({"conversation_id": str(conversation.conversation_id), "title": conversation.title, "messages": []})
 
+
+@require_POST
+def submit_lead(request, conversation_id):
+    """Save visitor contact details and deliver the lead to Zapier server-side."""
+    try:
+        payload = json.loads(request.body or "{}")
+    except json.JSONDecodeError:
+        return JsonResponse({"error": "Please enter valid contact details."}, status=400)
+    if not isinstance(payload, dict):
+        return JsonResponse({"error": "Please enter valid contact details."}, status=400)
+
+    from django import forms
+    from django.core.validators import RegexValidator
+
+    class LeadForm(forms.Form):
+        first_name = forms.CharField(max_length=100, strip=True)
+        email = forms.EmailField(max_length=254)
+        phone = forms.CharField(
+            max_length=32,
+            validators=[RegexValidator(r"^[+0-9().\-\s]{7,32}$", "Enter a valid phone number.")],
+        )
+
+        def clean_phone(self):
+            value = self.cleaned_data["phone"].strip()
+            if sum(character.isdigit() for character in value) < 7:
+                raise forms.ValidationError("Enter a valid phone number.")
+            return value
+
+    form = LeadForm(payload)
+    if not form.is_valid():
+        return JsonResponse({"error": "Please check your name, email, and phone number."}, status=400)
+
+    conversation = get_object_or_404(Conversation, conversation_id=conversation_id)
+    if conversation.lead_sent_to_crm:
+        return JsonResponse({"ok": True})
+
+    conversation.first_name = form.cleaned_data["first_name"]
+    conversation.email = form.cleaned_data["email"]
+    conversation.phone = form.cleaned_data["phone"]
+    conversation.save(update_fields=["first_name", "email", "phone"])
+
+    # Local development can exercise the form and chatbot without a live CRM hook.
+    # Production still requires the webhook so a lead is not silently dropped.
+    if settings.DEBUG and not settings.ZAPIER_LEAD_WEBHOOK_URL:
+        return JsonResponse({"ok": True, "crm_connected": False})
+
+    from .services.lead_capture import LeadDeliveryError, send_lead_to_crm
+    try:
+        send_lead_to_crm(conversation)
+    except LeadDeliveryError as exc:
+        return JsonResponse({"error": str(exc)}, status=502)
+
+    conversation.lead_sent_to_crm = True
+    conversation.save(update_fields=["lead_sent_to_crm"])
+    return JsonResponse({"ok": True, "crm_connected": True})
+
+@permission_required("chatbot.view_conversation", raise_exception=True)
 def conversation_detail(request, conversation_id):
     conversation = get_object_or_404(Conversation, conversation_id=conversation_id)
     messages_data = list(conversation.messages.order_by("created_at", "pk").values("role", "message", "route_type", "created_at"))
@@ -203,6 +261,7 @@ def conversation_detail(request, conversation_id):
         row["created_at"] = row["created_at"].isoformat()
     return JsonResponse({"conversation_id": str(conversation.conversation_id), "title": conversation.title, "messages": messages_data})
 
+@permission_required("chatbot.change_conversation", raise_exception=True)
 @require_POST
 def clear_conversation(request, conversation_id):
     conversation = get_object_or_404(Conversation, conversation_id=conversation_id)
